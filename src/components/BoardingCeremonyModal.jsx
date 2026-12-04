@@ -7,10 +7,36 @@ export default function BoardingCeremonyModal({
   onClose,
   onConfirmStamp,
   togetherDays,
-  isFinale,
+  milestoneMode = "start", // 'start' | 'yerevan' | 'nye'
   userName,
   tripTargetLabel,
 }) {
+  const copy = {
+    start: {
+      badge: "ПОСАДОЧНЫЙ ТАЛОН • 5 ДЕКАБРЯ",
+      title: "С нашими 4 месяцами, Вика ✦",
+      desc: "Сегодня 5 декабря — ровно 4 месяца с 5 августа. А уже 28 декабря мы встретимся в Ереване и проведём новогоднюю неделю вместе до 3 января! Открывай сайт каждый день: под инеем ждут тайны, игры на двоих и наш общий маршрут.",
+      cta: "Поставить штамп и взлететь ✨",
+    },
+    yerevan: {
+      badge: "ПОСАДКА В ЕРЕВАНЕ • 28 ДЕКАБРЯ",
+      title: "Добро пожаловать в Ереван! 🇦🇲❤️",
+      desc: "Ты наконец здесь! С 28 декабря по 3 января никаких километров между нами — только наш новогодний Ереван, объятия и неделя вдвоём!",
+      cta: "Отметить прилёт в Ереван ✨",
+    },
+    nye: {
+      badge: "НОВОГОДНЯЯ НОЧЬ • 31 ДЕКАБРЯ",
+      title: "С Новым 2027 годом в Ереване! 🥂",
+      desc: "Самая главная ночь года — и мы встречаем её рядом! Загляни во вкладку «Капсула»: все желания и письма, спрятанные за декабрь, теперь открыты!",
+      cta: "Открыть праздник 2027 🥂",
+    },
+  }[milestoneMode] || {
+    badge: "ПОСАДОЧНЫЙ ТАЛОН SV-2027",
+    title: "Рейс в Ереван ✦",
+    desc: "Наше зимнее путешествие с 28 декабря по 3 января.",
+    cta: "Продолжить ✨",
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -34,18 +60,16 @@ export default function BoardingCeremonyModal({
               <X size={16} />
             </button>
 
-            <div className="flex items-center gap-2 text-amber-200 font-mono text-[10px] uppercase tracking-[3px] mb-3">
+            <div className="flex items-center gap-2 text-amber-200 font-mono text-[10px] uppercase tracking-[2.5px] mb-3">
               <Sparkles size={13} />
-              <span>{isFinale ? "ФИНАЛЬНЫЙ БИЛЕТ • 31 ДЕКАБРЯ" : "ПОСАДОЧНЫЙ ТАЛОН • 5 ДЕКАБРЯ"}</span>
+              <span>{copy.badge}</span>
             </div>
 
             <h2 className="font-heading italic text-2xl sm:text-3xl text-white leading-tight mb-2">
-              {isFinale ? "Посадка завершена! Поехали в 2027 ✨" : "С нашими 4 месяцами, Вика ✦"}
+              {copy.title}
             </h2>
             <p className="text-xs sm:text-sm text-purple-100/80 leading-relaxed mb-5">
-              {isFinale
-                ? "Мы прошли все 27 дней от 5 декабря до самой главной ночи. Пусть эта поездка станет нашей новой любимой главой!"
-                : "Сегодня 5 декабря — ровно 4 месяца с 5 августа. До нашей новогодней поездки начинается волшебный отсчёт. Заглядывай сюда каждый день: тебя ждут тайны под инеем, вопросы на двоих и наш общий маршрут!"}
+              {copy.desc}
             </p>
 
             {/* Route Strip */}
@@ -53,8 +77,8 @@ export default function BoardingCeremonyModal({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[10px] font-mono text-purple-200/50 uppercase">Откуда</div>
-                  <div className="text-lg font-mono font-bold text-amber-200">05.12</div>
-                  <div className="text-[11px] text-purple-100/70">4 месяца ❤️</div>
+                  <div className="text-lg font-mono font-bold text-amber-200">KEJ</div>
+                  <div className="text-[11px] text-purple-100/70">Кемерово • 05.12</div>
                 </div>
 
                 <div className="flex-1 flex flex-col items-center px-2">
@@ -63,14 +87,14 @@ export default function BoardingCeremonyModal({
                     <Plane size={16} className="text-pink-300 rotate-45" />
                     <div className="h-[1px] flex-1 border-b border-dashed border-amber-200/40" />
                   </div>
-                  <span className="text-[9px] font-mono text-amber-200/70 mt-1">РЕЙС SV-2027</span>
+                  <span className="text-[9px] font-mono text-amber-200/80 mt-1">28.12 — 03.01</span>
                 </div>
 
                 <div className="text-right">
                   <div className="text-[10px] font-mono text-purple-200/50 uppercase">Куда</div>
-                  <div className="text-lg font-mono font-bold text-pink-200">2027</div>
-                  <div className="text-[11px] text-purple-100/70 truncate max-w-[110px]">
-                    {tripTargetLabel || "Новый Год ✨"}
+                  <div className="text-lg font-mono font-bold text-pink-200">EVN</div>
+                  <div className="text-[11px] text-purple-100/70 truncate max-w-[115px]">
+                    {tripTargetLabel || "Ереван ✨"}
                   </div>
                 </div>
               </div>
@@ -81,8 +105,8 @@ export default function BoardingCeremonyModal({
                   <div className="font-semibold text-white">{userName}</div>
                 </div>
                 <div>
-                  <div className="text-[9px] font-mono text-purple-200/50 uppercase">Место</div>
-                  <div className="font-mono text-amber-200">1A • Рядом</div>
+                  <div className="text-[9px] font-mono text-purple-200/50 uppercase">Рейс</div>
+                  <div className="font-mono text-amber-200">SV-2027</div>
                 </div>
                 <div className="text-right">
                   <div className="text-[9px] font-mono text-purple-200/50 uppercase">Вместе</div>
@@ -96,10 +120,10 @@ export default function BoardingCeremonyModal({
             <div className="pt-4 ticket-perforation">
               <button
                 onClick={onConfirmStamp}
-                className="btn-flight w-full py-3.5 rounded-2xl text-xs sm:text-sm uppercase tracking-[2px] flex items-center justify-center gap-2"
+                className="btn-flight w-full py-3.5 rounded-2xl text-xs sm:text-sm uppercase tracking-[1.5px] flex items-center justify-center gap-2"
               >
                 <Sparkles size={15} />
-                {isFinale ? "Открыть финал 2027 🥂" : "Поставить штамп и начать ✨"}
+                {copy.cta}
               </button>
             </div>
           </motion.div>

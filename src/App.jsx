@@ -21,6 +21,7 @@ import {
 import { dbRef, onValue, push, remove, set, update, PASSWORDS } from "./firebase";
 import {
   FLIGHT_DAYS,
+  TOTAL_DAYS,
   formatCountdown,
   getMsUntilNextUnlock,
   getRealUnlockedDay,
@@ -172,14 +173,15 @@ export default function App() {
     };
   }, [isAuthenticated, userRole]);
 
-  // Trigger Dec 5 or Dec 31 Ceremony automatically for Vika once per milestone
+  // Trigger Dec 5, Dec 28 Yerevan Arrival, or Dec 31 NYE Ceremony automatically for Vika
   useEffect(() => {
     if (!isAuthenticated || userRole !== "vika") return;
-    const hasStartStamp = flightState.ceremony?.vika?.startStamped;
-    const hasFinaleStamp = flightState.ceremony?.vika?.finaleStamped;
-    if (realUnlockedDay >= 27 && !hasFinaleStamp) {
+    const c = flightState.ceremony?.vika || {};
+    if (realUnlockedDay >= 27 && !c.finaleStamped) {
       setCeremonyOpen(true);
-    } else if (!hasStartStamp) {
+    } else if (realUnlockedDay >= 24 && realUnlockedDay < 27 && !c.yerevanStamped) {
+      setCeremonyOpen(true);
+    } else if (!c.startStamped) {
       setCeremonyOpen(true);
     }
   }, [isAuthenticated, userRole, realUnlockedDay, flightState.ceremony]);
@@ -290,13 +292,15 @@ export default function App() {
     }
   };
 
+  const milestoneMode =
+    effectiveUnlockedDay >= 27 ? "nye" : effectiveUnlockedDay >= 24 ? "yerevan" : "start";
+
   const handleConfirmCeremonyStamp = () => {
     setBurstKey((k) => k + 1);
     if (userRole === "vika") {
-      const payload =
-        realUnlockedDay >= 27
-          ? { startStamped: true, finaleStamped: true, at: Date.now() }
-          : { startStamped: true, at: Date.now() };
+      const payload = { at: Date.now(), startStamped: true };
+      if (realUnlockedDay >= 24) payload.yerevanStamped = true;
+      if (realUnlockedDay >= 27) payload.finaleStamped = true;
       update(dbRef("ceremony/vika"), payload);
     }
     setCeremonyOpen(false);
@@ -321,8 +325,23 @@ export default function App() {
   };
 
   // Timers
-  const nyTargetMs = new Date("2027-01-01T00:00:00+07:00").getTime();
-  const nyCountdown = formatCountdown(Math.max(0, nyTargetMs - nowMs));
+  const yerevanArrivalMs = new Date("2026-12-28T00:00:00+04:00").getTime();
+  const nyeTargetMs = new Date("2027-01-01T00:00:00+04:00").getTime();
+  const stayEndMs = new Date("2027-01-03T23:59:59+04:00").getTime();
+
+  const arrivalCountdown = formatCountdown(Math.max(0, yerevanArrivalMs - nowMs));
+  const nyCountdown = formatCountdown(Math.max(0, nyeTargetMs - nowMs));
+  const stayCountdown = formatCountdown(Math.max(0, stayEndMs - nowMs));
+
+  const heroTimer =
+    effectiveUnlockedDay < 24
+      ? { label: "До встречи в Ереване (28 дек)", clock: arrivalCountdown }
+      : effectiveUnlockedDay < 27
+      ? { label: "Мы в Ереване! ✨ До 2027 года", clock: nyCountdown }
+      : effectiveUnlockedDay === 27
+      ? { label: "Новогодняя ночь в Ереване 🥂", clock: nyCountdown }
+      : { label: "С 2027 в Ереване! ✨ Ещё вместе", clock: stayCountdown };
+
   const msUntilNext = getMsUntilNextUnlock(nowMs);
   const together = getTogetherDuration(nowMs);
 
@@ -368,12 +387,13 @@ export default function App() {
             </div>
 
             <div className="text-[10px] font-mono uppercase tracking-[4px] text-amber-200/80 mb-1">
-              Boarding Pass
+              Кемерово ➔ Ереван • 28.12–03.01
             </div>
             <h1 className="font-heading italic text-3xl text-white mb-1">Рейс SV-2027</h1>
             <p className="text-xs text-purple-200/65 text-center mb-6">
-              До Новогодней поездки: {nyCountdown.days}д {String(nyCountdown.hours).padStart(2, "0")}ч{" "}
-              {String(nyCountdown.mins).padStart(2, "0")}м
+              {realUnlockedDay < 24
+                ? `До встречи в Ереване: ${arrivalCountdown.days}д ${String(arrivalCountdown.hours).padStart(2, "0")}ч ${String(arrivalCountdown.mins).padStart(2, "0")}м`
+                : "Вы вместе в новогоднем Ереване ✨"}
             </p>
 
             <div className="grid grid-cols-2 gap-3 w-full mb-4">
@@ -447,9 +467,9 @@ export default function App() {
         onClose={() => setCeremonyOpen(false)}
         onConfirmStamp={handleConfirmCeremonyStamp}
         togetherDays={together.days}
-        isFinale={effectiveUnlockedDay >= 27}
+        milestoneMode={milestoneMode}
         userName={userRole === "vika" ? "Вика (VIP)" : "Сурен (Капитан)"}
-        tripTargetLabel={flightState.settings?.tripTargetLabel}
+        tripTargetLabel={flightState.settings?.tripTargetLabel || "Ереван ✨"}
       />
 
       {userRole === "sv" && (
@@ -595,13 +615,13 @@ export default function App() {
           <div className="flight-glass rounded-3xl px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-[10px] font-mono uppercase tracking-[2px] text-amber-200/80">
-                До Новогодней ночи 2027
+                {heroTimer.label}
               </div>
               <div className="font-mono text-base sm:text-lg font-bold text-white tracking-wider mt-0.5">
-                {String(nyCountdown.days).padStart(2, "0")}д :{" "}
-                {String(nyCountdown.hours).padStart(2, "0")}ч :{" "}
-                {String(nyCountdown.mins).padStart(2, "0")}м :{" "}
-                <span className="text-pink-300">{String(nyCountdown.secs).padStart(2, "0")}с</span>
+                {String(heroTimer.clock.days).padStart(2, "0")}д :{" "}
+                {String(heroTimer.clock.hours).padStart(2, "0")}ч :{" "}
+                {String(heroTimer.clock.mins).padStart(2, "0")}м :{" "}
+                <span className="text-pink-300">{String(heroTimer.clock.secs).padStart(2, "0")}с</span>
               </div>
             </div>
 
@@ -619,7 +639,7 @@ export default function App() {
               </button>
               <div className="text-center min-w-[82px]">
                 <div className="text-xs font-mono font-bold text-amber-200">
-                  День {selectedDay} / 27
+                  День {selectedDay} / {TOTAL_DAYS}
                 </div>
                 <div className="text-[10px] text-purple-200/60">{dayInfo.dateLabel}</div>
               </div>

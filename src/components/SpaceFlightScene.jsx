@@ -79,16 +79,16 @@ function FlightTrajectory({ unlockedDay, selectedDay }) {
 
   const { nodes, flightLine } = useMemo(() => {
     const pts = [];
-    const total = 27;
+    const total = 30;
     for (let i = 0; i < total; i++) {
       const progress = i / (total - 1);
-      const x = (progress - 0.5) * 10.5;
+      const x = (progress - 0.5) * 11.0;
       const y = Math.sin(progress * Math.PI * 1.4) * 1.4 + (progress - 0.5) * 1.6;
       const z = -Math.sin(progress * Math.PI) * 2.2 - 1.5;
       pts.push(new THREE.Vector3(x, y, z));
     }
     const curve = new THREE.CatmullRomCurve3(pts);
-    const sampled = curve.getPoints(120);
+    const sampled = curve.getPoints(140);
     const geo = new THREE.BufferGeometry().setFromPoints(sampled);
     const mat = new THREE.LineBasicMaterial({ color: "#f3d08b", transparent: true, opacity: 0.25 });
     const line = new THREE.Line(geo, mat);
@@ -109,15 +109,15 @@ function FlightTrajectory({ unlockedDay, selectedDay }) {
         const dayNum = idx + 1;
         const isUnlocked = dayNum <= unlockedDay;
         const isSelected = dayNum === selectedDay;
-        const isFinale = dayNum === 27;
+        const isMilestone = dayNum === 24 || dayNum === 27 || dayNum === 30;
         const color = isSelected
           ? "#ff9ebb"
-          : isFinale
+          : isMilestone
           ? "#fde047"
           : isUnlocked
           ? "#f3d08b"
           : "#475569";
-        const radius = isSelected ? 0.13 : isFinale ? 0.12 : isUnlocked ? 0.065 : 0.04;
+        const radius = isSelected ? 0.13 : isMilestone ? 0.11 : isUnlocked ? 0.062 : 0.038;
 
         return (
           <mesh key={dayNum} position={pos}>

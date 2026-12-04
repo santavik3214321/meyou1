@@ -13,7 +13,7 @@ import {
   Sparkles,
   RotateCcw,
 } from "lucide-react";
-import { FLIGHT_DAYS } from "../data/flightData";
+import { FLIGHT_DAYS, TOTAL_DAYS } from "../data/flightData";
 
 export default function CaptainPanelModal({
   isOpen,
@@ -44,7 +44,7 @@ export default function CaptainPanelModal({
   const [voice, setVoice] = useState(existing.voice || null);
   const [savedToast, setSavedToast] = useState(false);
 
-  const [destLabel, setDestLabel] = useState(settings?.tripTargetLabel || "Новый Год ✨");
+  const [destLabel, setDestLabel] = useState(settings?.tripTargetLabel || "Ереван ✨");
 
   // Voice recording state
   const [recording, setRecording] = useState(false);
@@ -68,7 +68,7 @@ export default function CaptainPanelModal({
   }, [editDay, customDays, isOpen]);
 
   useEffect(() => {
-    setDestLabel(settings?.tripTargetLabel || "Новый Год ✨");
+    setDestLabel(settings?.tripTargetLabel || "Ереван ✨");
   }, [settings?.tripTargetLabel]);
 
   const stopRecordingCleanup = () => {
@@ -228,7 +228,7 @@ export default function CaptainPanelModal({
                 </span>
                 <span className="text-purple-100/80">
                   Открыто дней:{" "}
-                  <strong className="text-amber-200">{Object.keys(vikaScratched).length} / 27</strong>
+                  <strong className="text-amber-200">{Object.keys(vikaScratched).length} / {TOTAL_DAYS}</strong>
                 </span>
               </div>
 
@@ -281,7 +281,7 @@ export default function CaptainPanelModal({
                   }
                   className="rounded-xl bg-black/40 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none"
                 >
-                  <option value="">Реальная дата (по календарю Кемерово)</option>
+                  <option value="">Реальная дата (Кемерово → Ереван)</option>
                   {FLIGHT_DAYS.map((d) => (
                     <option key={d.day} value={d.day}>
                       Тест: День {d.day} ({d.dateLabel})
@@ -303,11 +303,11 @@ export default function CaptainPanelModal({
                   type="text"
                   value={destLabel}
                   onChange={(e) => setDestLabel(e.target.value)}
-                  placeholder="Куда на билете (например: Новый Год ✨)"
+                  placeholder="Куда на билете (например: Ереван ✨)"
                   className="flex-1 rounded-xl bg-black/40 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none"
                 />
                 <button
-                  onClick={() => onSaveSettings({ ...settings, tripTargetLabel: destLabel.trim() || "Новый Год ✨" })}
+                  onClick={() => onSaveSettings({ ...settings, tripTargetLabel: destLabel.trim() || "Ереван ✨" })}
                   className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs text-white font-medium"
                 >
                   Сохранить маршрут
@@ -319,7 +319,7 @@ export default function CaptainPanelModal({
             <form onSubmit={handleSaveDay} className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-mono uppercase text-amber-200">
-                  Редактор дня (1–27)
+                  Редактор дня (1–{TOTAL_DAYS})
                 </label>
                 <select
                   value={editDay}
