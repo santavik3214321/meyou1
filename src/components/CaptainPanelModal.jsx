@@ -18,6 +18,7 @@ import { FLIGHT_DAYS, TOTAL_DAYS } from "../data/flightData";
 export default function CaptainPanelModal({
   isOpen,
   onClose,
+  dbStatus = "connecting",
   customDays = {},
   vikaScratched = {},
   redeemedCoupons = {},
@@ -42,7 +43,7 @@ export default function CaptainPanelModal({
   const [couponDesc, setCouponDesc] = useState(existing.couponDesc || "");
   const [photo, setPhoto] = useState(existing.photo || null);
   const [voice, setVoice] = useState(existing.voice || null);
-  const [savedToast, setSavedToast] = useState(false);
+  const [saveState, setSaveState] = useState(""); // '' | 'ok' | 'local'
 
   const [destLabel, setDestLabel] = useState(settings?.tripTargetLabel || "Ереван ✨");
 
@@ -65,6 +66,7 @@ export default function CaptainPanelModal({
     setPhoto(ex.photo || null);
     setVoice(ex.voice || null);
     setMicError("");
+    setSaveState("");
   }, [editDay, customDays, isOpen]);
 
   useEffect(() => {
@@ -163,9 +165,9 @@ export default function CaptainPanelModal({
     reader.readAsDataURL(file);
   };
 
-  const handleSaveDay = (e) => {
+  const handleSaveDay = async (e) => {
     e.preventDefault();
-    onSaveCustomDay(editDay, {
+    const ok = await onSaveCustomDay(editDay, {
       title: title.trim() || null,
       note: note.trim() || null,
       question: question.trim() || null,
@@ -175,8 +177,8 @@ export default function CaptainPanelModal({
       voice: voice || null,
       updatedAt: Date.now(),
     });
-    setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 2000);
+    setSaveState(ok ? "ok" : "local");
+    setTimeout(() => setSaveState(""), 2600);
   };
 
   const activeCouponsList = Object.entries(redeemedCoupons || {});
@@ -205,8 +207,9 @@ export default function CaptainPanelModal({
             className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto gold-ticket rounded-[28px] p-5 sm:p-6 relative"
           >
             <button
+              type="button"
               onClick={onClose}
-              className="sticky top-0 float-right w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white z-10"
+              className="sticky top-0 float-right w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white z-10 cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -215,9 +218,28 @@ export default function CaptainPanelModal({
               <Wand2 size={15} />
               <span>Пульт Волшебника (только для Сурена)</span>
             </div>
-            <h2 className="font-heading italic text-2xl text-white mb-4">
+            <h2 className="font-heading italic text-2xl text-white mb-3">
               Управление Рейсом SV-2027
             </h2>
+
+            {/* Firebase Connection Status */}
+            <div
+              className={`rounded-2xl px-3.5 py-2.5 mb-4 text-xs border flex items-center justify-between gap-2 ${
+                dbStatus === "connected"
+                  ? "bg-emerald-400/10 border-emerald-300/30 text-emerald-200"
+                  : dbStatus === "permission_denied"
+                  ? "bg-rose-500/15 border-rose-400/40 text-rose-100"
+                  : "bg-white/5 border-white/15 text-purple-200"
+              }`}
+            >
+              <span>
+                {dbStatus === "connected"
+                  ? "🟢 Firebase подключён — всё синхронизируется с Викой"
+                  : dbStatus === "permission_denied"
+                  ? "🔴 Firebase: Permission denied (истекли правила базы)"
+                  : "🟡 Подключение к Firebase..."}
+              </span>
+            </div>
 
             {/* Live Radar on Vika */}
             <div className="rounded-2xl bg-black/35 border border-white/10 p-4 mb-5 space-y-2">
@@ -304,11 +326,12 @@ export default function CaptainPanelModal({
                   value={destLabel}
                   onChange={(e) => setDestLabel(e.target.value)}
                   placeholder="Куда на билете (например: Ереван ✨)"
-                  className="flex-1 rounded-xl bg-black/40 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none"
+                  className="flex-1 rounded-xl bg-black/40 border border-white/15 px-3 py-2 text-base sm:text-xs text-white focus:outline-none"
                 />
                 <button
+                  type="button"
                   onClick={() => onSaveSettings({ ...settings, tripTargetLabel: destLabel.trim() || "Ереван ✨" })}
-                  className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs text-white font-medium"
+                  className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs text-white font-medium cursor-pointer"
                 >
                   Сохранить маршрут
                 </button>
@@ -339,7 +362,7 @@ export default function CaptainPanelModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={`Заголовок (по умолч.: ${baseDay.title})`}
-                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-purple-200/35 focus:outline-none"
+                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-base sm:text-sm text-white placeholder:text-purple-200/35 focus:outline-none"
               />
 
               <textarea
@@ -347,7 +370,7 @@ export default function CaptainPanelModal({
                 onChange={(e) => setNote(e.target.value)}
                 rows={3}
                 placeholder={`Твоя личная записка (если пусто — будет красивый текст по умолчанию)`}
-                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-purple-200/35 focus:outline-none resize-none"
+                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-base sm:text-sm text-white placeholder:text-purple-200/35 focus:outline-none resize-none"
               />
 
               <input
@@ -355,7 +378,7 @@ export default function CaptainPanelModal({
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder={`Вопрос «на двоих» (по умолч.: ${baseDay.question})`}
-                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
+                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-base sm:text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -364,14 +387,14 @@ export default function CaptainPanelModal({
                   value={couponTitle}
                   onChange={(e) => setCouponTitle(e.target.value)}
                   placeholder="Свой талон (название, необязательно)"
-                  className="rounded-xl bg-black/35 border border-white/15 px-3.5 py-2 text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
+                  className="rounded-xl bg-black/35 border border-white/15 px-3.5 py-2 text-base sm:text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
                 />
                 <input
                   type="text"
                   value={couponDesc}
                   onChange={(e) => setCouponDesc(e.target.value)}
                   placeholder="Описание талона (необязательно)"
-                  className="rounded-xl bg-black/35 border border-white/15 px-3.5 py-2 text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
+                  className="rounded-xl bg-black/35 border border-white/15 px-3.5 py-2 text-base sm:text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
                 />
               </div>
 
@@ -472,11 +495,15 @@ export default function CaptainPanelModal({
 
                 <button
                   type="submit"
-                  className="btn-flight px-5 py-2.5 rounded-full text-xs flex items-center gap-1.5 ml-auto"
+                  className="btn-flight px-5 py-2.5 rounded-full text-xs flex items-center gap-1.5 ml-auto cursor-pointer"
                 >
-                  {savedToast ? (
+                  {saveState === "ok" ? (
                     <>
-                      <Sparkles size={14} /> Сохранено!
+                      <Sparkles size={14} /> Сохранено в облако!
+                    </>
+                  ) : saveState === "local" ? (
+                    <>
+                      <Sparkles size={14} /> Только локально (Firebase блок)
                     </>
                   ) : (
                     <>

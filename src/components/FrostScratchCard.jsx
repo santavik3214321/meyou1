@@ -10,6 +10,7 @@ export default function FrostScratchCard({
   customContent,
   isScratched,
   couponRedeemedAt,
+  couponRedeemedBy,
   userRole,
   onRevealed,
   onRedeemCoupon,
@@ -25,6 +26,7 @@ export default function FrostScratchCard({
 
   const audioRef = useRef(null);
   const [voicePlaying, setVoicePlaying] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
 
   useEffect(() => {
     revealedRef.current = isScratched;
@@ -37,6 +39,8 @@ export default function FrostScratchCard({
       setPercent(0);
       setFadingOut(false);
     }
+    setVoicePlaying(false);
+    setVoiceError("");
   }, [dayInfo.day, isScratched]);
 
   // Paint the realistic frost cover onto the canvas
@@ -59,7 +63,6 @@ export default function FrostScratchCard({
       const w = rect.width;
       const h = rect.height;
 
-      // Frosted silver-indigo ice gradient
       const grad = ctx.createLinearGradient(0, 0, w, h);
       grad.addColorStop(0, "#1d2842");
       grad.addColorStop(0.35, "#334163");
@@ -68,15 +71,20 @@ export default function FrostScratchCard({
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      // Ice crystalline sheen overlay
-      const shimmer = ctx.createRadialGradient(w * 0.3, h * 0.25, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.8);
+      const shimmer = ctx.createRadialGradient(
+        w * 0.3,
+        h * 0.25,
+        10,
+        w * 0.5,
+        h * 0.5,
+        Math.max(w, h) * 0.8
+      );
       shimmer.addColorStop(0, "rgba(255, 255, 255, 0.28)");
       shimmer.addColorStop(0.5, "rgba(186, 230, 253, 0.14)");
       shimmer.addColorStop(1, "rgba(243, 208, 139, 0.08)");
       ctx.fillStyle = shimmer;
       ctx.fillRect(0, 0, w, h);
 
-      // Tiny frost speckles & crystals
       for (let i = 0; i < 140; i++) {
         const rx = Math.random() * w;
         const ry = Math.random() * h;
@@ -87,7 +95,6 @@ export default function FrostScratchCard({
         ctx.fill();
       }
 
-      // Subtle diagonal crystalline lines
       ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
       ctx.lineWidth = 1;
       for (let i = 0; i < 16; i++) {
@@ -99,7 +106,6 @@ export default function FrostScratchCard({
         ctx.stroke();
       }
 
-      // Prompt text inside frost
       ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
       ctx.font = "600 13px Inter, sans-serif";
       ctx.textAlign = "center";
@@ -125,6 +131,7 @@ export default function FrostScratchCard({
     if (!canvas || !container) return;
 
     const rect = container.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const x = clientX - rect.left;
     const y = clientY - rect.top;
 
@@ -144,7 +151,6 @@ export default function FrostScratchCard({
     ctx.fill();
     ctx.restore();
 
-    // Update fast coarse grid
     const col = Math.floor((x / rect.width) * GRID_COLS);
     const row = Math.floor((y / rect.height) * GRID_ROWS);
     for (let dc = -1; dc <= 1; dc++) {
@@ -175,16 +181,23 @@ export default function FrostScratchCard({
     setPercent(100);
     setTimeout(() => {
       onRevealed(dayInfo.day);
-    }, 350);
+    }, 300);
   };
 
   const toggleVoice = () => {
     if (!audioRef.current) return;
+    setVoiceError("");
     if (voicePlaying) {
       audioRef.current.pause();
       setVoicePlaying(false);
     } else {
-      audioRef.current.play().then(() => setVoicePlaying(true)).catch(() => {});
+      audioRef.current
+        .play()
+        .then(() => setVoicePlaying(true))
+        .catch(() => {
+          setVoicePlaying(false);
+          setVoiceError("Этот браузер не смог воспроизвести формат аудио.");
+        });
     }
   };
 
@@ -192,10 +205,15 @@ export default function FrostScratchCard({
   const activeNote = customContent?.note || dayInfo.note;
   const activeCoupon =
     customContent?.couponTitle
-      ? { title: customContent.couponTitle, desc: customContent.couponDesc || "Персональный талон от Капитана ✨" }
+      ? {
+          title: customContent.couponTitle,
+          desc: customContent.couponDesc || "Персональный талон от Капитана ✨",
+        }
       : dayInfo.coupon;
   const activePhoto = customContent?.photo || null;
   const activeVoice = customContent?.voice || null;
+
+  const isOverlayHidden = isScratched || fadingOut;
 
   return (
     <div ref={containerRef} className="relative gold-ticket rounded-3xl overflow-hidden">
@@ -234,27 +252,31 @@ export default function FrostScratchCard({
 
         {/* Optional Voice Message from Captain Suren */}
         {activeVoice && (
-          <div className="mt-4 rounded-2xl bg-white/8 border border-pink-300/25 p-3.5 flex items-center gap-3">
-            <audio
-              ref={audioRef}
-              src={activeVoice}
-              onEnded={() => setVoicePlaying(false)}
-              className="hidden"
-            />
-            <button
-              onClick={toggleVoice}
-              className="w-10 h-10 rounded-full btn-flight flex items-center justify-center shrink-0"
-            >
-              {voicePlaying ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
-            </button>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-pink-200">
-                <Volume2 size={14} /> Голосовое от Сурена
+          <div className="mt-4 rounded-2xl bg-white/8 border border-pink-300/25 p-3.5">
+            <div className="flex items-center gap-3">
+              <audio
+                ref={audioRef}
+                src={activeVoice}
+                onEnded={() => setVoicePlaying(false)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={toggleVoice}
+                className="w-10 h-10 rounded-full btn-flight flex items-center justify-center shrink-0"
+              >
+                {voicePlaying ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
+              </button>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-pink-200">
+                  <Volume2 size={14} /> Голосовое от Сурена
+                </div>
+                <p className="text-[11px] text-purple-200/60 truncate">
+                  {voicePlaying ? "Слушаем..." : "Нажми, чтобы послушать"}
+                </p>
               </div>
-              <p className="text-[11px] text-purple-200/60 truncate">
-                {voicePlaying ? "Слушаем..." : "Нажми, чтобы послушать"}
-              </p>
             </div>
+            {voiceError && <p className="text-[11px] text-rose-300 mt-2">{voiceError}</p>}
           </div>
         )}
 
@@ -274,12 +296,14 @@ export default function FrostScratchCard({
                 {couponRedeemedAt ? (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-400/15 border border-emerald-300/30 text-emerald-200 text-[11px] font-medium">
                     <Sparkles size={12} />
-                    Активирован ({new Date(couponRedeemedAt).toLocaleDateString("ru-RU")})
+                    Активирован{couponRedeemedBy === "vika" ? " Викой" : ""} (
+                    {new Date(couponRedeemedAt).toLocaleDateString("ru-RU")})
                   </div>
                 ) : (
                   <button
+                    type="button"
                     onClick={() => onRedeemCoupon(dayInfo.day, activeCoupon.title)}
-                    className="btn-flight px-4 py-2 rounded-full text-xs tracking-wide inline-flex items-center gap-1.5"
+                    className="btn-flight px-4 py-2.5 rounded-full text-xs tracking-wide inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Sparkles size={13} />
                     {userRole === "vika" ? "Активировать талон ✨" : "Отметить активацию ✨"}
@@ -296,14 +320,18 @@ export default function FrostScratchCard({
         <motion.div
           initial={{ opacity: 1 }}
           animate={{ opacity: fadingOut ? 0 : 1 }}
-          transition={{ duration: 0.35 }}
-          className="absolute inset-0 z-20"
+          transition={{ duration: 0.3 }}
+          className={`absolute inset-0 z-20 ${isOverlayHidden ? "pointer-events-none" : ""}`}
         >
           <canvas
             ref={canvasRef}
             onPointerDown={(e) => {
               isDrawingRef.current = true;
-              e.currentTarget.setPointerCapture(e.pointerId);
+              if (e.currentTarget.setPointerCapture) {
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {}
+              }
               scratchAt(e.clientX, e.clientY);
             }}
             onPointerMove={(e) => {
@@ -325,9 +353,9 @@ export default function FrostScratchCard({
             <button
               type="button"
               onClick={triggerReveal}
-              className="pointer-events-auto px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[10px] text-white/80 hover:text-white flex items-center gap-1.5"
+              className="pointer-events-auto px-3.5 py-1.5 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-[11px] text-white/85 hover:text-white flex items-center gap-1.5 cursor-pointer"
             >
-              <Snowflake size={11} className="text-sky-200" />
+              <Snowflake size={12} className="text-sky-200" />
               {percent > 5 ? `Растоплено ${percent}% • Открыть` : "Растопить иней"}
             </button>
           </div>

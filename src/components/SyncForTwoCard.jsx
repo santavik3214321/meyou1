@@ -61,7 +61,7 @@ export default function SyncForTwoCard({
               onChange={(e) => setDraft(e.target.value)}
               rows={3}
               placeholder={`Напиши ответ от имени ${myName}...`}
-              className="w-full rounded-2xl bg-black/30 border border-white/15 focus:border-amber-200/60 px-4 py-3 text-sm text-white placeholder:text-purple-200/40 focus:outline-none resize-none"
+              className="w-full rounded-2xl bg-black/30 border border-white/15 focus:border-amber-200/60 px-4 py-3 text-base sm:text-sm text-white placeholder:text-purple-200/40 focus:outline-none resize-none"
             />
             <div className="flex items-center justify-between gap-3">
               <span className="text-[11px] text-purple-200/60">
@@ -72,7 +72,7 @@ export default function SyncForTwoCard({
               <button
                 type="submit"
                 disabled={!draft.trim()}
-                className="btn-flight px-4 py-2 rounded-full text-xs flex items-center gap-1.5 shrink-0"
+                className="btn-flight px-4 py-2 rounded-full text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <Send size={12} /> Запечатать
               </button>
@@ -91,8 +91,9 @@ export default function SyncForTwoCard({
                   {myName} (Ты)
                 </span>
                 <button
+                  type="button"
                   onClick={() => setEditing(true)}
-                  className="text-[10px] text-purple-200/50 hover:text-white underline"
+                  className="text-[10px] text-purple-200/50 hover:text-white underline cursor-pointer"
                 >
                   изменить
                 </button>

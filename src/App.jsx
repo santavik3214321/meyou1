@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   SkipForward,
+  AlertTriangle,
 } from "lucide-react";
 
 import { dbRef, onValue, push, remove, set, update, PASSWORDS } from "./firebase";
@@ -73,6 +74,33 @@ function SnowBackdrop() {
   );
 }
 
+const EMPTY_STATE = {
+  customDays: {},
+  scratched: {},
+  answers: {},
+  vibes: {},
+  coupons: {},
+  wishes: {},
+  playlist: {},
+  pulses: {},
+  presence: {},
+  settings: {},
+  ceremony: {},
+};
+
+const CACHE_KEY = "reys2027StateCache";
+
+function readCachedState() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return EMPTY_STATE;
+    const parsed = JSON.parse(raw);
+    return { ...EMPTY_STATE, ...parsed };
+  } catch {
+    return EMPTY_STATE;
+  }
+}
+
 export default function App() {
   const [userRole, setUserRole] = useState(() => localStorage.getItem("reys2027Role") || "");
   const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(localStorage.getItem("reys2027Role")));
@@ -86,20 +114,9 @@ export default function App() {
     return () => clearInterval(t);
   }, []);
 
-  // Firebase synced state
-  const [flightState, setFlightState] = useState({
-    customDays: {},
-    scratched: {},
-    answers: {},
-    vibes: {},
-    coupons: {},
-    wishes: {},
-    playlist: {},
-    pulses: {},
-    presence: {},
-    settings: {},
-    ceremony: {},
-  });
+  const [flightState, setFlightState] = useState(readCachedState);
+  const [dbStatus, setDbStatus] = useState("connecting"); // 'connecting' | 'connected' | 'permission_denied' | 'error'
+  const [showRulesHelp, setShowRulesHelp] = useState(false);
 
   // UI state
   const [activeTab, setActiveTab] = useState("today"); // 'today' | 'map' | 'capsule'
@@ -130,25 +147,64 @@ export default function App() {
     });
   }, [effectiveUnlockedDay, previewDayOverride, userRole]);
 
-  // Subscribe to Firebase root
+  const applyOptimistic = (updater) => {
+    setFlightState((prev) => {
+      const next = updater(prev);
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const safeWrite = async (promise) => {
+    try {
+      await promise;
+      setDbStatus("connected");
+      return true;
+    } catch (err) {
+      const msg = String(err?.code || err?.message || "").toLowerCase();
+      if (msg.includes("permission")) {
+        setDbStatus("permission_denied");
+      } else {
+        setDbStatus("error");
+      }
+      return false;
+    }
+  };
+
+  // Subscribe to Firebase root with error handling
   useEffect(() => {
     if (!isAuthenticated) return;
-    const unsub = onValue(dbRef(), (snap) => {
-      const val = snap.val() || {};
-      setFlightState({
-        customDays: val.customDays || {},
-        scratched: val.scratched || {},
-        answers: val.answers || {},
-        vibes: val.vibes || {},
-        coupons: val.coupons || {},
-        wishes: val.wishes || {},
-        playlist: val.playlist || {},
-        pulses: val.pulses || {},
-        presence: val.presence || {},
-        settings: val.settings || {},
-        ceremony: val.ceremony || {},
-      });
-    });
+    setDbStatus("connecting");
+    const unsub = onValue(
+      dbRef(),
+      (snap) => {
+        setDbStatus("connected");
+        const val = snap.val() || {};
+        const next = {
+          customDays: val.customDays || {},
+          scratched: val.scratched || {},
+          answers: val.answers || {},
+          vibes: val.vibes || {},
+          coupons: val.coupons || {},
+          wishes: val.wishes || {},
+          playlist: val.playlist || {},
+          pulses: val.pulses || {},
+          presence: val.presence || {},
+          settings: val.settings || {},
+          ceremony: val.ceremony || {},
+        };
+        setFlightState(next);
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+        } catch {}
+      },
+      (err) => {
+        const msg = String(err?.code || err?.message || "").toLowerCase();
+        setDbStatus(msg.includes("permission") ? "permission_denied" : "error");
+      }
+    );
     return () => unsub();
   }, [isAuthenticated]);
 
@@ -159,7 +215,7 @@ export default function App() {
       update(dbRef(`presence/${userRole}`), {
         lastSeen: Date.now(),
         online: true,
-      });
+      }).catch(() => {});
     };
     ping();
     const interval = setInterval(ping, 30000);
@@ -202,15 +258,25 @@ export default function App() {
     }
   }, [isAuthenticated, userRole, flightState.pulses, dismissedPulseAt]);
 
-  // Audio playback
+  // Audio playback + clean track switching
   useEffect(() => {
-    if (!audioRef.current) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.load();
     if (isMusicPlaying) {
-      audioRef.current.play().catch(() => setIsMusicPlaying(false));
-    } else {
-      audioRef.current.pause();
+      audio.play().catch(() => setIsMusicPlaying(false));
     }
-  }, [isMusicPlaying, trackIdx]);
+  }, [trackIdx]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (isMusicPlaying) {
+      audio.play().catch(() => setIsMusicPlaying(false));
+    } else {
+      audio.pause();
+    }
+  }, [isMusicPlaying]);
 
   const handleLogin = (e) => {
     e.preventDefault();
@@ -238,90 +304,161 @@ export default function App() {
     setPreviewDayOverride(null);
   };
 
-  // Actions
-  const handleRevealDay = (day) => {
+  // Actions (optimistic + Firebase sync)
+  const handleRevealDay = async (day) => {
     setBurstKey((k) => k + 1);
     if (userRole === "vika") {
-      set(dbRef(`scratched/vika/${day}`), { at: Date.now() });
+      const payload = { at: Date.now() };
+      applyOptimistic((prev) => ({
+        ...prev,
+        scratched: {
+          ...prev.scratched,
+          vika: { ...(prev.scratched?.vika || {}), [day]: payload },
+        },
+      }));
+      await safeWrite(set(dbRef(`scratched/vika/${day}`), payload));
     } else {
       setLocalSvScratched((prev) => ({ ...prev, [day]: true }));
     }
   };
 
-  const handleRedeemCoupon = (day, couponTitle) => {
+  const handleRedeemCoupon = async (day, couponTitle) => {
     setBurstKey((k) => k + 1);
-    set(dbRef(`coupons/${day}`), {
+    const payload = {
       title: couponTitle,
       redeemedBy: userRole,
       at: Date.now(),
-    });
+    };
+    applyOptimistic((prev) => ({
+      ...prev,
+      coupons: { ...prev.coupons, [day]: payload },
+    }));
+    return safeWrite(set(dbRef(`coupons/${day}`), payload));
   };
 
-  const handleSubmitAnswer = (day, role, text) => {
-    set(dbRef(`answers/${day}/${role}`), text);
+  const handleSubmitAnswer = async (day, role, text) => {
+    applyOptimistic((prev) => ({
+      ...prev,
+      answers: {
+        ...prev.answers,
+        [day]: { ...(prev.answers?.[day] || {}), [role]: text },
+      },
+    }));
     const partner = role === "vika" ? "sv" : "vika";
     if (flightState.answers?.[day]?.[partner]) {
       setBurstKey((k) => k + 1);
     }
+    return safeWrite(set(dbRef(`answers/${day}/${role}`), text));
   };
 
-  const handleSelectVibe = (day, role, option) => {
-    set(dbRef(`vibes/${day}/${role}`), option);
+  const handleSelectVibe = async (day, role, option) => {
+    applyOptimistic((prev) => ({
+      ...prev,
+      vibes: {
+        ...prev.vibes,
+        [day]: { ...(prev.vibes?.[day] || {}), [role]: option },
+      },
+    }));
+    return safeWrite(set(dbRef(`vibes/${day}/${role}`), option));
   };
 
-  const handleAddWish = (role, text) => {
+  const handleAddWish = async (role, text) => {
     setBurstKey((k) => k + 1);
-    push(dbRef("wishes"), { from: role, text, createdAt: Date.now() });
+    const newRef = push(dbRef("wishes"));
+    const item = { from: role, text, createdAt: Date.now() };
+    applyOptimistic((prev) => ({
+      ...prev,
+      wishes: { ...prev.wishes, [newRef.key]: item },
+    }));
+    return safeWrite(set(newRef, item));
   };
 
-  const handleAddTrack = (role, title, note) => {
-    push(dbRef("playlist"), { from: role, title, note, createdAt: Date.now() });
+  const handleAddTrack = async (role, title, note) => {
+    const newRef = push(dbRef("playlist"));
+    const item = { from: role, title, note, createdAt: Date.now() };
+    applyOptimistic((prev) => ({
+      ...prev,
+      playlist: { ...prev.playlist, [newRef.key]: item },
+    }));
+    return safeWrite(set(newRef, item));
   };
 
-  const handleDeleteTrack = (id) => {
-    remove(dbRef(`playlist/${id}`));
+  const handleDeleteTrack = async (id) => {
+    applyOptimistic((prev) => {
+      const nextPlaylist = { ...(prev.playlist || {}) };
+      delete nextPlaylist[id];
+      return { ...prev, playlist: nextPlaylist };
+    });
+    return safeWrite(remove(dbRef(`playlist/${id}`)));
   };
 
-  const handleSendPulse = () => {
+  const handleSendPulse = async () => {
     setBurstKey((k) => k + 1);
-    set(dbRef(`pulses/${userRole}`), { at: Date.now() });
+    const payload = { at: Date.now() };
+    applyOptimistic((prev) => ({
+      ...prev,
+      pulses: { ...prev.pulses, [userRole]: payload },
+    }));
     if (pulseToast) {
       localStorage.setItem("reys2027DismissedPulse", String(pulseToast.at));
       setDismissedPulseAt(pulseToast.at);
       setPulseToast(null);
     }
+    return safeWrite(set(dbRef(`pulses/${userRole}`), payload));
   };
 
   const milestoneMode =
     effectiveUnlockedDay >= 27 ? "nye" : effectiveUnlockedDay >= 24 ? "yerevan" : "start";
 
-  const handleConfirmCeremonyStamp = () => {
+  const handleConfirmCeremonyStamp = async () => {
     setBurstKey((k) => k + 1);
+    setCeremonyOpen(false);
     if (userRole === "vika") {
       const payload = { at: Date.now(), startStamped: true };
       if (realUnlockedDay >= 24) payload.yerevanStamped = true;
       if (realUnlockedDay >= 27) payload.finaleStamped = true;
-      update(dbRef("ceremony/vika"), payload);
+      applyOptimistic((prev) => ({
+        ...prev,
+        ceremony: {
+          ...prev.ceremony,
+          vika: { ...(prev.ceremony?.vika || {}), ...payload },
+        },
+      }));
+      await safeWrite(update(dbRef("ceremony/vika"), payload));
     }
-    setCeremonyOpen(false);
   };
 
-  const handleSaveCustomDay = (day, payload) => {
-    set(dbRef(`customDays/${day}`), payload);
+  const handleSaveCustomDay = async (day, payload) => {
+    applyOptimistic((prev) => ({
+      ...prev,
+      customDays: { ...prev.customDays, [day]: payload },
+    }));
+    return safeWrite(set(dbRef(`customDays/${day}`), payload));
   };
 
-  const handleClearCustomDay = (day) => {
-    remove(dbRef(`customDays/${day}`));
+  const handleClearCustomDay = async (day) => {
+    applyOptimistic((prev) => {
+      const next = { ...(prev.customDays || {}) };
+      delete next[day];
+      return { ...prev, customDays: next };
+    });
+    return safeWrite(remove(dbRef(`customDays/${day}`)));
   };
 
-  const handleSaveSettings = (nextSettings) => {
-    set(dbRef("settings"), nextSettings);
+  const handleSaveSettings = async (nextSettings) => {
+    applyOptimistic((prev) => ({ ...prev, settings: nextSettings }));
+    return safeWrite(set(dbRef("settings"), nextSettings));
   };
 
-  const handleResetVikaTests = () => {
-    remove(dbRef("scratched/vika"));
-    remove(dbRef("ceremony/vika"));
+  const handleResetVikaTests = async () => {
     setLocalSvScratched({});
+    applyOptimistic((prev) => ({
+      ...prev,
+      scratched: { ...prev.scratched, vika: {} },
+      ceremony: { ...prev.ceremony, vika: {} },
+    }));
+    await safeWrite(remove(dbRef("scratched/vika")));
+    await safeWrite(remove(dbRef("ceremony/vika")));
   };
 
   // Timers
@@ -424,7 +561,7 @@ export default function App() {
                 placeholder="Секретный код..."
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-10 pr-4 py-3.5 rounded-2xl bg-black/35 border border-white/15 focus:border-amber-200/60 text-center text-white font-mono tracking-[4px] placeholder:tracking-normal placeholder:font-body placeholder:text-purple-200/35 focus:outline-none"
+                className="w-full pl-10 pr-4 py-3.5 rounded-2xl bg-black/35 border border-white/15 focus:border-amber-200/60 text-center text-base sm:text-sm text-white font-mono tracking-[4px] placeholder:tracking-normal placeholder:font-body placeholder:text-purple-200/35 focus:outline-none"
               />
             </div>
 
@@ -432,7 +569,7 @@ export default function App() {
 
             <button
               type="submit"
-              className="btn-flight w-full py-3.5 rounded-2xl text-xs uppercase tracking-[2px] mt-1"
+              className="btn-flight w-full py-3.5 rounded-2xl text-xs uppercase tracking-[2px] mt-1 cursor-pointer"
             >
               Вылететь в сказку ✦
             </button>
@@ -476,6 +613,7 @@ export default function App() {
         <CaptainPanelModal
           isOpen={captainOpen}
           onClose={() => setCaptainOpen(false)}
+          dbStatus={dbStatus}
           customDays={flightState.customDays}
           vikaScratched={vikaScratchedMap}
           redeemedCoupons={flightState.coupons}
@@ -497,15 +635,17 @@ export default function App() {
           {/* Left: Logout + Boarding Ticket */}
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={handleLogout}
-              className="flight-glass px-2.5 py-2 rounded-full text-purple-100/70 hover:text-white flex items-center gap-1 text-[10px] font-mono"
+              className="flight-glass px-2.5 py-2 rounded-full text-purple-100/70 hover:text-white flex items-center gap-1 text-[10px] font-mono cursor-pointer"
               title="Выйти"
             >
               <LogOut size={13} />
             </button>
             <button
+              type="button"
               onClick={() => setCeremonyOpen(true)}
-              className="flight-glass px-3 py-2 rounded-full text-amber-200 hover:text-amber-100 flex items-center gap-1.5 text-[11px] font-mono"
+              className="flight-glass px-3 py-2 rounded-full text-amber-200 hover:text-amber-100 flex items-center gap-1.5 text-[11px] font-mono cursor-pointer"
               title="Посадочный талон"
             >
               <Ticket size={13} />
@@ -515,8 +655,9 @@ export default function App() {
 
           {/* Center: Live Heart Pulse Button */}
           <button
+            type="button"
             onClick={handleSendPulse}
-            className="relative flight-glass px-3.5 py-1.5 rounded-full flex items-center gap-2 border-pink-300/30 hover:border-pink-300/60 transition-colors"
+            className="relative flight-glass px-3.5 py-1.5 rounded-full flex items-center gap-2 border-pink-300/30 hover:border-pink-300/60 transition-colors cursor-pointer"
           >
             <span className="relative flex h-2.5 w-2.5">
               {isPartnerOnlineNow && (
@@ -539,8 +680,9 @@ export default function App() {
           <div className="flex items-center gap-1.5">
             {userRole === "sv" && (
               <button
+                type="button"
                 onClick={() => setCaptainOpen(true)}
-                className="px-3 py-2 rounded-full bg-amber-300/20 border border-amber-200/50 text-amber-100 text-[11px] font-medium flex items-center gap-1.5"
+                className="px-3 py-2 rounded-full bg-amber-300/20 border border-amber-200/50 text-amber-100 text-[11px] font-medium flex items-center gap-1.5 cursor-pointer"
               >
                 <Wand2 size={13} />
                 <span className="hidden sm:inline">Пульт</span>
@@ -549,8 +691,9 @@ export default function App() {
 
             <div className="flight-glass rounded-full px-2.5 py-1.5 flex items-center gap-1.5">
               <button
+                type="button"
                 onClick={() => setIsMusicPlaying((p) => !p)}
-                className="flex items-center gap-1 text-pink-200 hover:text-white"
+                className="flex items-center gap-1 text-pink-200 hover:text-white cursor-pointer"
                 title="Музыка"
               >
                 {isMusicPlaying ? <Pause size={13} /> : <Play size={13} />}
@@ -559,8 +702,9 @@ export default function App() {
                 </span>
               </button>
               <button
+                type="button"
                 onClick={() => setTrackIdx((i) => (i + 1) % TRACKS.length)}
-                className="text-purple-200/60 hover:text-amber-200 pl-1 border-l border-white/10"
+                className="text-purple-200/60 hover:text-amber-200 pl-1 border-l border-white/10 cursor-pointer"
                 title="Сменить трек"
               >
                 <SkipForward size={12} />
@@ -571,8 +715,54 @@ export default function App() {
       </header>
 
       {/* MAIN SCROLLABLE CONTENT */}
-      <main className="relative z-10 flex-1 overflow-y-auto px-3 sm:px-6 pb-28">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 pb-28">
         <div className="max-w-2xl mx-auto space-y-4 pt-1">
+          {/* Firebase Permission Diagnostic Banner */}
+          {dbStatus === "permission_denied" && (
+            <div className="rounded-2xl bg-rose-500/20 border border-rose-400/45 px-4 py-3 text-xs text-rose-100 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle size={16} className="text-rose-300 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold">
+                      {userRole === "sv"
+                        ? "База Firebase (our-caf) заблокирована: Permission denied"
+                        : "Облако временно недоступно (изменения видны только на этом телефоне)"}
+                    </p>
+                    {userRole === "sv" && (
+                      <p className="text-rose-100/80 mt-0.5">
+                        Истёк 30-дневный тестовый режим Firebase — без правил треки, ответы и талоны не синхронизируются с Викой.
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {userRole === "sv" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRulesHelp((v) => !v)}
+                    className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-medium shrink-0 cursor-pointer"
+                  >
+                    {showRulesHelp ? "Скрыть" : "Как починить"}
+                  </button>
+                )}
+              </div>
+
+              {userRole === "sv" && showRulesHelp && (
+                <div className="rounded-xl bg-black/50 p-3 text-[11px] font-mono text-amber-100 space-y-1.5">
+                  <div>1. Открой console.firebase.google.com → проект our-caf</div>
+                  <div>2. Build → Realtime Database → вкладка Rules</div>
+                  <div>3. Вставь и нажми Publish:</div>
+                  <pre className="bg-black/60 p-2 rounded-lg overflow-x-auto text-[10px] text-emerald-200">{`{
+  "rules": {
+    "reys-2027-sv": { ".read": true, ".write": true },
+    "cafe-polaroids-2026": { ".read": true, ".write": true }
+  }
+}`}</pre>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Incoming Heart Pulse Toast */}
           <AnimatePresence>
             {pulseToast && (
@@ -589,8 +779,9 @@ export default function App() {
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={handleSendPulse}
-                  className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium text-pink-100 shrink-0"
+                  className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium text-pink-100 shrink-0 cursor-pointer"
                 >
                   Взаимно ❤️
                 </button>
@@ -603,8 +794,9 @@ export default function App() {
             <div className="rounded-2xl bg-amber-400/15 border border-amber-300/40 px-4 py-2 text-xs text-amber-100 flex items-center justify-between">
               <span>🛠 Режим теста Сурена: смотришь День {previewDayOverride}</span>
               <button
+                type="button"
                 onClick={() => setPreviewDayOverride(null)}
-                className="underline font-medium"
+                className="underline font-medium cursor-pointer"
               >
                 Вернуть реальную дату
               </button>
@@ -628,12 +820,13 @@ export default function App() {
             {/* Day Switcher */}
             <div className="flex items-center gap-2 ml-auto">
               <button
+                type="button"
                 disabled={selectedDay <= 1}
                 onClick={() => {
                   setActiveTab("today");
                   setSelectedDay((d) => Math.max(1, d - 1));
                 }}
-                className="w-8 h-8 rounded-full bg-white/8 hover:bg-white/15 disabled:opacity-25 flex items-center justify-center text-white"
+                className="w-8 h-8 rounded-full bg-white/8 hover:bg-white/15 disabled:opacity-25 flex items-center justify-center text-white cursor-pointer"
               >
                 <ChevronLeft size={16} />
               </button>
@@ -644,12 +837,13 @@ export default function App() {
                 <div className="text-[10px] text-purple-200/60">{dayInfo.dateLabel}</div>
               </div>
               <button
+                type="button"
                 disabled={selectedDay >= effectiveUnlockedDay}
                 onClick={() => {
                   setActiveTab("today");
                   setSelectedDay((d) => Math.min(effectiveUnlockedDay, d + 1));
                 }}
-                className="w-8 h-8 rounded-full bg-white/8 hover:bg-white/15 disabled:opacity-25 flex items-center justify-center text-white"
+                className="w-8 h-8 rounded-full bg-white/8 hover:bg-white/15 disabled:opacity-25 flex items-center justify-center text-white cursor-pointer"
               >
                 <ChevronRight size={16} />
               </button>
@@ -665,6 +859,7 @@ export default function App() {
                 customContent={customDayContent}
                 isScratched={isDayScratched}
                 couponRedeemedAt={flightState.coupons?.[selectedDay]?.at}
+                couponRedeemedBy={flightState.coupons?.[selectedDay]?.redeemedBy}
                 userRole={userRole}
                 onRevealed={handleRevealDay}
                 onRedeemCoupon={handleRedeemCoupon}

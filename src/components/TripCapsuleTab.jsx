@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Lock, Unlock, Music, Plus, Sparkles, Trash2, Gift } from "lucide-react";
+import { Lock, Unlock, Music, Plus, Sparkles, Trash2, Gift, Check } from "lucide-react";
 
 export default function TripCapsuleTab({
   userRole,
@@ -13,23 +13,32 @@ export default function TripCapsuleTab({
   const [wishText, setWishText] = useState("");
   const [trackTitle, setTrackTitle] = useState("");
   const [trackNote, setTrackNote] = useState("");
+  const [wishStatus, setWishStatus] = useState("");
+  const [trackStatus, setTrackStatus] = useState("");
 
   const wishList = Object.entries(wishes).sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
   const trackList = Object.entries(playlist).sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
 
-  const handleWishSubmit = (e) => {
+  const handleWishSubmit = async (e) => {
     e.preventDefault();
-    if (!wishText.trim()) return;
-    onAddWish(userRole, wishText.trim());
+    const clean = wishText.trim();
+    if (!clean) return;
     setWishText("");
+    const ok = await onAddWish(userRole, clean);
+    setWishStatus(ok ? "Запечатано в капсулу ✨" : "Сохранено локально (проверь связь с базой)");
+    setTimeout(() => setWishStatus(""), 2500);
   };
 
-  const handleTrackSubmit = (e) => {
+  const handleTrackSubmit = async (e) => {
     e.preventDefault();
-    if (!trackTitle.trim()) return;
-    onAddTrack(userRole, trackTitle.trim(), trackNote.trim());
+    const cleanTitle = trackTitle.trim();
+    const cleanNote = trackNote.trim();
+    if (!cleanTitle) return;
     setTrackTitle("");
     setTrackNote("");
+    const ok = await onAddTrack(userRole, cleanTitle, cleanNote);
+    setTrackStatus(ok ? "Трек добавлен ✨" : "Сохранено локально (проверь связь с базой)");
+    setTimeout(() => setTrackStatus(""), 2500);
   };
 
   return (
@@ -61,15 +70,22 @@ export default function TripCapsuleTab({
             onChange={(e) => setWishText(e.target.value)}
             rows={2}
             placeholder="Моё желание или послание на 31 декабря..."
-            className="w-full rounded-2xl bg-black/35 border border-amber-200/25 focus:border-amber-200/60 px-4 py-3 text-sm text-white placeholder:text-purple-200/40 focus:outline-none resize-none"
+            className="w-full rounded-2xl bg-black/35 border border-amber-200/25 focus:border-amber-200/60 px-4 py-3 text-base sm:text-sm text-white placeholder:text-purple-200/40 focus:outline-none resize-none"
           />
-          <button
-            type="submit"
-            disabled={!wishText.trim()}
-            className="btn-flight w-full sm:w-auto px-5 py-2.5 rounded-full text-xs inline-flex items-center justify-center gap-1.5"
-          >
-            <Sparkles size={13} /> Запечатать в капсулу
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={!wishText.trim()}
+              className="btn-flight w-full sm:w-auto px-5 py-2.5 rounded-full text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles size={13} /> Запечатать в капсулу
+            </button>
+            {wishStatus && (
+              <span className="text-xs text-emerald-300 flex items-center gap-1">
+                <Check size={13} /> {wishStatus}
+              </span>
+            )}
+          </div>
         </form>
 
         {wishList.length > 0 && (
@@ -127,7 +143,7 @@ export default function TripCapsuleTab({
         </div>
 
         <p className="text-xs text-purple-100/70 mb-4">
-          Добавляйте любимые песни в дорогу и на новогоднюю ночь — соберём идеальный саундтрек вдвоём.
+          Добавляйте любимые песни в дорогу и в Ереван — соберём идеальный саундтрек вдвоём.
         </p>
 
         <form onSubmit={handleTrackSubmit} className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 mb-4">
@@ -136,22 +152,27 @@ export default function TripCapsuleTab({
             value={trackTitle}
             onChange={(e) => setTrackTitle(e.target.value)}
             placeholder="Исполнитель — Трек..."
-            className="sm:col-span-3 rounded-2xl bg-black/30 border border-white/15 focus:border-pink-300/50 px-4 py-2.5 text-sm text-white placeholder:text-purple-200/40 focus:outline-none"
+            className="sm:col-span-3 rounded-2xl bg-black/30 border border-white/15 focus:border-pink-300/50 px-4 py-2.5 text-base sm:text-sm text-white placeholder:text-purple-200/40 focus:outline-none"
           />
           <input
             type="text"
             value={trackNote}
             onChange={(e) => setTrackNote(e.target.value)}
             placeholder="Когда включим? (по желанию)"
-            className="sm:col-span-2 rounded-2xl bg-black/30 border border-white/15 focus:border-pink-300/50 px-4 py-2.5 text-xs text-white placeholder:text-purple-200/40 focus:outline-none"
+            className="sm:col-span-2 rounded-2xl bg-black/30 border border-white/15 focus:border-pink-300/50 px-4 py-2.5 text-base sm:text-xs text-white placeholder:text-purple-200/40 focus:outline-none"
           />
           <button
             type="submit"
             disabled={!trackTitle.trim()}
-            className="sm:col-span-5 btn-flight py-2.5 rounded-2xl text-xs flex items-center justify-center gap-1.5"
+            className="sm:col-span-5 btn-flight py-2.5 rounded-2xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus size={14} /> Добавить в плейлист поездки
           </button>
+          {trackStatus && (
+            <div className="sm:col-span-5 text-xs text-emerald-300 flex items-center justify-center gap-1 pt-0.5">
+              <Check size={13} /> {trackStatus}
+            </div>
+          )}
         </form>
 
         {trackList.length === 0 ? (
@@ -169,7 +190,7 @@ export default function TripCapsuleTab({
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-white truncate">{item.title}</span>
                     <span
-                      className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                      className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded shrink-0 ${
                         item.from === "sv" ? "bg-amber-300/15 text-amber-200" : "bg-pink-400/15 text-pink-200"
                       }`}
                     >
@@ -180,8 +201,9 @@ export default function TripCapsuleTab({
                 </div>
                 {item.from === userRole && (
                   <button
+                    type="button"
                     onClick={() => onDeleteTrack(id)}
-                    className="text-purple-200/40 hover:text-rose-400 transition-colors p-1"
+                    className="text-purple-200/40 hover:text-rose-400 transition-colors p-1 cursor-pointer"
                     title="Удалить"
                   >
                     <Trash2 size={14} />
