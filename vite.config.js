@@ -8,4 +8,15 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: ['three', '@react-three/fiber'],
+          firebase: ['firebase/app', 'firebase/database'],
+          motion: ['framer-motion'],
+        },
+      },
+    },
+  },
 })

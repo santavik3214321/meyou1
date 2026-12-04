@@ -1,0 +1,494 @@
+import React, { useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  X,
+  Wand2,
+  Mic,
+  Square,
+  ImagePlus,
+  Trash2,
+  Save,
+  Eye,
+  Ticket,
+  Sparkles,
+  RotateCcw,
+} from "lucide-react";
+import { FLIGHT_DAYS } from "../data/flightData";
+
+export default function CaptainPanelModal({
+  isOpen,
+  onClose,
+  customDays = {},
+  vikaScratched = {},
+  redeemedCoupons = {},
+  vibes = {},
+  presence = {},
+  settings = {},
+  previewDayOverride,
+  onSetPreviewDayOverride,
+  onSaveCustomDay,
+  onClearCustomDay,
+  onSaveSettings,
+  onResetVikaTests,
+}) {
+  const [editDay, setEditDay] = useState(1);
+  const baseDay = FLIGHT_DAYS[editDay - 1];
+  const existing = customDays?.[editDay] || {};
+
+  const [title, setTitle] = useState(existing.title || "");
+  const [note, setNote] = useState(existing.note || "");
+  const [question, setQuestion] = useState(existing.question || "");
+  const [couponTitle, setCouponTitle] = useState(existing.couponTitle || "");
+  const [couponDesc, setCouponDesc] = useState(existing.couponDesc || "");
+  const [photo, setPhoto] = useState(existing.photo || null);
+  const [voice, setVoice] = useState(existing.voice || null);
+  const [savedToast, setSavedToast] = useState(false);
+
+  const [destLabel, setDestLabel] = useState(settings?.tripTargetLabel || "Новый Год ✨");
+
+  // Voice recording state
+  const [recording, setRecording] = useState(false);
+  const [recordSecs, setRecordSecs] = useState(0);
+  const [micError, setMicError] = useState("");
+  const mediaRecorderRef = useRef(null);
+  const chunksRef = useRef([]);
+  const timerRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    const ex = customDays?.[editDay] || {};
+    setTitle(ex.title || "");
+    setNote(ex.note || "");
+    setQuestion(ex.question || "");
+    setCouponTitle(ex.couponTitle || "");
+    setCouponDesc(ex.couponDesc || "");
+    setPhoto(ex.photo || null);
+    setVoice(ex.voice || null);
+    setMicError("");
+  }, [editDay, customDays, isOpen]);
+
+  useEffect(() => {
+    setDestLabel(settings?.tripTargetLabel || "Новый Год ✨");
+  }, [settings?.tripTargetLabel]);
+
+  const stopRecordingCleanup = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    setRecording(false);
+  };
+
+  const startRecording = async () => {
+    setMicError("");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setMicError("Запись с микрофона недоступна в этом браузере.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported("audio/mp4")
+        ? "audio/mp4"
+        : MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const recorder = new MediaRecorder(stream, {
+        mimeType,
+        audioBitsPerSecond: 24000,
+      });
+      chunksRef.current = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setVoice(reader.result);
+        };
+        reader.readAsDataURL(blob);
+        stopRecordingCleanup();
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+      setRecordSecs(0);
+
+      timerRef.current = setInterval(() => {
+        setRecordSecs((s) => {
+          if (s + 1 >= 25) {
+            recorder.stop();
+            return 25;
+          }
+          return s + 1;
+        });
+      }, 1000);
+    } catch {
+      setMicError("Разреши доступ к микрофону, чтобы записать голос.");
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && recording) {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 480;
+        let w = img.width;
+        let h = img.height;
+        if (w > h && w > MAX) {
+          h = Math.round((h * MAX) / w);
+          w = MAX;
+        } else if (h >= w && h > MAX) {
+          w = Math.round((w * MAX) / h);
+          h = MAX;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        setPhoto(canvas.toDataURL("image/jpeg", 0.65));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveDay = (e) => {
+    e.preventDefault();
+    onSaveCustomDay(editDay, {
+      title: title.trim() || null,
+      note: note.trim() || null,
+      question: question.trim() || null,
+      couponTitle: couponTitle.trim() || null,
+      couponDesc: couponDesc.trim() || null,
+      photo: photo || null,
+      voice: voice || null,
+      updatedAt: Date.now(),
+    });
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 2000);
+  };
+
+  const activeCouponsList = Object.entries(redeemedCoupons || {});
+  const vikaLastSeen = presence?.vika?.lastSeen
+    ? new Date(presence.vika.lastSeen).toLocaleString("ru-RU", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "пока не заходила";
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md"
+        >
+          <motion.div
+            initial={{ y: 24, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 20, opacity: 0 }}
+            className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto gold-ticket rounded-[28px] p-5 sm:p-6 relative"
+          >
+            <button
+              onClick={onClose}
+              className="sticky top-0 float-right w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white z-10"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="flex items-center gap-2 text-amber-200 font-mono text-xs uppercase tracking-widest mb-1">
+              <Wand2 size={15} />
+              <span>Пульт Волшебника (только для Сурена)</span>
+            </div>
+            <h2 className="font-heading italic text-2xl text-white mb-4">
+              Управление Рейсом SV-2027
+            </h2>
+
+            {/* Live Radar on Vika */}
+            <div className="rounded-2xl bg-black/35 border border-white/10 p-4 mb-5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-purple-100/80">
+                  Последний визит Вики:{" "}
+                  <strong className="text-pink-200">{vikaLastSeen}</strong>
+                </span>
+                <span className="text-purple-100/80">
+                  Открыто дней:{" "}
+                  <strong className="text-amber-200">{Object.keys(vikaScratched).length} / 27</strong>
+                </span>
+              </div>
+
+              {activeCouponsList.length > 0 && (
+                <div className="pt-2 border-t border-white/10">
+                  <div className="text-[11px] font-mono uppercase text-emerald-300 mb-1.5 flex items-center gap-1.5">
+                    <Ticket size={12} /> Вика активировала талоны:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeCouponsList.map(([d, c]) => (
+                      <span
+                        key={d}
+                        className="px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-300/30 text-[11px] text-emerald-100"
+                      >
+                        День {d}: {c.title || "Талон"}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {Object.keys(vibes).length > 0 && (
+                <div className="pt-2 border-t border-white/10">
+                  <div className="text-[11px] font-mono uppercase text-amber-200 mb-1">
+                    Её выборы для поездки:
+                  </div>
+                  <div className="space-y-1">
+                    {Object.entries(vibes).map(([d, v]) =>
+                      v?.vika ? (
+                        <p key={d} className="text-xs text-purple-100/80">
+                          • День {d}: <span className="text-white">{v.vika}</span>
+                        </p>
+                      ) : null
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Preview & Boarding Pass Settings */}
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-4 mb-5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-mono uppercase text-pink-200">
+                <Eye size={14} /> Тест любого дня (видишь только ты)
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={previewDayOverride ?? ""}
+                  onChange={(e) =>
+                    onSetPreviewDayOverride(e.target.value ? Number(e.target.value) : null)
+                  }
+                  className="rounded-xl bg-black/40 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none"
+                >
+                  <option value="">Реальная дата (по календарю Кемерово)</option>
+                  {FLIGHT_DAYS.map((d) => (
+                    <option key={d.day} value={d.day}>
+                      Тест: День {d.day} ({d.dateLabel})
+                    </option>
+                  ))}
+                </select>
+                {previewDayOverride && (
+                  <button
+                    onClick={() => onSetPreviewDayOverride(null)}
+                    className="px-3 py-2 rounded-xl bg-amber-300/20 text-amber-100 text-xs"
+                  >
+                    Сбросить тест
+                  </button>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={destLabel}
+                  onChange={(e) => setDestLabel(e.target.value)}
+                  placeholder="Куда на билете (например: Новый Год ✨)"
+                  className="flex-1 rounded-xl bg-black/40 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none"
+                />
+                <button
+                  onClick={() => onSaveSettings({ ...settings, tripTargetLabel: destLabel.trim() || "Новый Год ✨" })}
+                  className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs text-white font-medium"
+                >
+                  Сохранить маршрут
+                </button>
+              </div>
+            </div>
+
+            {/* Day Customizer */}
+            <form onSubmit={handleSaveDay} className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-mono uppercase text-amber-200">
+                  Редактор дня (1–27)
+                </label>
+                <select
+                  value={editDay}
+                  onChange={(e) => setEditDay(Number(e.target.value))}
+                  className="rounded-xl bg-black/40 border border-amber-200/30 px-3 py-1.5 text-xs text-amber-100 focus:outline-none"
+                >
+                  {FLIGHT_DAYS.map((d) => (
+                    <option key={d.day} value={d.day}>
+                      День {d.day} — {d.dateLabel} {customDays?.[d.day] ? "✦" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={`Заголовок (по умолч.: ${baseDay.title})`}
+                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-purple-200/35 focus:outline-none"
+              />
+
+              <textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={3}
+                placeholder={`Твоя личная записка (если пусто — будет красивый текст по умолчанию)`}
+                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-purple-200/35 focus:outline-none resize-none"
+              />
+
+              <input
+                type="text"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder={`Вопрос «на двоих» (по умолч.: ${baseDay.question})`}
+                className="w-full rounded-xl bg-black/35 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={couponTitle}
+                  onChange={(e) => setCouponTitle(e.target.value)}
+                  placeholder="Свой талон (название, необязательно)"
+                  className="rounded-xl bg-black/35 border border-white/15 px-3.5 py-2 text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={couponDesc}
+                  onChange={(e) => setCouponDesc(e.target.value)}
+                  placeholder="Описание талона (необязательно)"
+                  className="rounded-xl bg-black/35 border border-white/15 px-3.5 py-2 text-xs text-white placeholder:text-purple-200/35 focus:outline-none"
+                />
+              </div>
+
+              {/* Photo + Voice Attachment */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="rounded-2xl bg-black/30 border border-white/10 p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-mono text-purple-100/80">Фото для этого дня</span>
+                    {photo && (
+                      <button
+                        type="button"
+                        onClick={() => setPhoto(null)}
+                        className="text-rose-300 text-[11px] flex items-center gap-1"
+                      >
+                        <Trash2 size={12} /> Убрать
+                      </button>
+                    )}
+                  </div>
+                  {photo ? (
+                    <img src={photo} alt="preview" className="w-full h-24 object-cover rounded-xl" />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="w-full h-20 rounded-xl border border-dashed border-white/20 flex flex-col items-center justify-center text-xs text-purple-200/70 hover:bg-white/5"
+                    >
+                      <ImagePlus size={18} className="mb-1" /> Выбрать фото
+                    </button>
+                  )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoUpload}
+                    className="hidden"
+                  />
+                </div>
+
+                <div className="rounded-2xl bg-black/30 border border-white/10 p-3 flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-mono text-purple-100/80">
+                      Голосовое (до 25 сек)
+                    </span>
+                    {voice && (
+                      <button
+                        type="button"
+                        onClick={() => setVoice(null)}
+                        className="text-rose-300 text-[11px] flex items-center gap-1"
+                      >
+                        <Trash2 size={12} /> Удалить
+                      </button>
+                    )}
+                  </div>
+
+                  {voice ? (
+                    <audio controls src={voice} className="w-full h-9" />
+                  ) : recording ? (
+                    <button
+                      type="button"
+                      onClick={stopRecording}
+                      className="w-full h-14 rounded-xl bg-rose-500/25 border border-rose-400/50 text-rose-100 text-xs flex items-center justify-center gap-2 animate-pulse"
+                    >
+                      <Square size={14} className="fill-rose-200" /> Остановить ({recordSecs}с / 25с)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={startRecording}
+                      className="w-full h-14 rounded-xl border border-dashed border-pink-300/30 bg-pink-500/10 hover:bg-pink-500/20 text-pink-100 text-xs flex items-center justify-center gap-2"
+                    >
+                      <Mic size={16} /> Записать голос с микрофона
+                    </button>
+                  )}
+                  {micError && <p className="text-[10px] text-rose-300 mt-1">{micError}</p>}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+                <div className="flex items-center gap-2">
+                  {customDays?.[editDay] && (
+                    <button
+                      type="button"
+                      onClick={() => onClearCustomDay(editDay)}
+                      className="px-3 py-2 rounded-xl bg-white/8 hover:bg-rose-500/20 text-xs text-purple-200 hover:text-rose-200"
+                    >
+                      Вернуть по умолчанию
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onResetVikaTests}
+                    className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] text-purple-200/70 flex items-center gap-1"
+                    title="Если заходил как Вика для проверки — сбросить её штамп и скретч"
+                  >
+                    <RotateCcw size={12} /> Сбросить тест Вики
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn-flight px-5 py-2.5 rounded-full text-xs flex items-center gap-1.5 ml-auto"
+                >
+                  {savedToast ? (
+                    <>
+                      <Sparkles size={14} /> Сохранено!
+                    </>
+                  ) : (
+                    <>
+                      <Save size={14} /> Сохранить день {editDay}
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
